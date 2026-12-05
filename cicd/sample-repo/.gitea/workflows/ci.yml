@@ -1,0 +1,32 @@
+name: ci
+on:
+  pull_request_target:      # [VULN] 用 target 又 checkout PR 程式碼
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      CI_TOKEN: ${{ secrets.CI_TOKEN }}   # [VULN] 在不受信任的 job 曝光
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}   # [VULN] checkout PR 的程式碼
+
+      - name: install deps
+        run: npm install
+
+      - name: run project script
+        run: |
+          echo "token length: ${#CI_TOKEN}"          # [VULN] 洩漏長度
+          env | sort                                  # [VULN] 印出所有環境變數
+          bash ./scripts/setup.sh                     # [VULN] 執行 PR 可控腳本
+
+      - name: docker build
+        run: docker build -t app:${{ github.sha }} .
+
+      - name: push
+        run: |
+          echo "$REGISTRY_PASS" | docker login registry:5000 -u ci --password-stdin
+          docker push registry:5000/app:${{ github.sha }}

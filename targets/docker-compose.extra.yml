@@ -1,0 +1,60 @@
+# 額外靶機：WordPress 與 Metasploitable2
+#
+# 用法（在 repo 根目錄）：
+#   docker compose -f docker-compose.yml -f targets/docker-compose.extra.yml up -d
+#
+# 或只起其中一個：
+#   docker compose -f docker-compose.yml -f targets/docker-compose.extra.yml up -d wordpress
+
+services:
+  # ---------------------------------------------------------------
+  # 故意有漏洞的 WordPress（過舊外掛 + 弱密碼）
+  # ---------------------------------------------------------------
+  wordpress:
+    image: wordpress:6.4
+    container_name: lab-wordpress
+    environment:
+      WORDPRESS_DB_HOST: wp-db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD:-lab-pass}
+      WORDPRESS_DB_NAME: wordpress
+    ports:
+      - "${LAB_BIND:-127.0.0.1}:${PORT_WORDPRESS:-8083}:80"
+    networks:
+      - lab-edge
+    depends_on:
+      wp-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  wp-db:
+    image: mariadb:10.11
+    container_name: lab-wp-db
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-lab-root}
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${DB_PASSWORD:-lab-pass}
+    networks:
+      - lab-edge
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uroot -p$$MARIADB_ROOT_PASSWORD || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------
+  # Metasploitable2（經典練習靶機，服務很多）
+  #   FTP 21 / SSH 22 / Telnet 23 / HTTP 80 / MySQL 3306 / ...
+  # 只 publish HTTP；其他服務從 attacker 容器用 hostname 打。
+  # ---------------------------------------------------------------
+  metasploitable:
+    image: tleemcjr/metasploitable2:latest
+    container_name: lab-metasploitable
+    hostname: metasploitable
+    ports:
+      - "${LAB_BIND:-127.0.0.1}:${PORT_METASPLOITABLE:-8020}:80"
+    networks:
+      - lab-edge
+    restart: unless-stopped

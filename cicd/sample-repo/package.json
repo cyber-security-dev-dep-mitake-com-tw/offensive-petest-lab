@@ -1,0 +1,12 @@
+{
+  "name": "cicd-lab",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "postinstall": "node scripts/setup.js"
+  },
+  "dependencies": {
+    "lodahs": "4.17.21",
+    "express": "4.16.0"
+  }
+}

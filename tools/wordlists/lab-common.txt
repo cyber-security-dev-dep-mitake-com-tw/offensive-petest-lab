@@ -1,0 +1,22 @@
+# 常用路徑（給 ffuf / gobuster / dirb）
+admin
+admin/
+login
+api
+api/login
+uploads
+upload
+files
+file
+search
+ping
+fetch
+note/1
+note/2
+note/3
+comments
+greet
+robots.txt
+.git/config
+.env
+backup.zip

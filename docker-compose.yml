@@ -1,0 +1,196 @@
+# offensive-lab 主要編排
+#
+# ⚠️ 全部服務都故意有漏洞，且只綁 127.0.0.1。只用於本機授權訓練。
+#
+# 分層：
+#   lab-edge   -> 外網可打到的入口（vuln-web、dvwa、juice、webgoat、gitea）
+#   lab-internal -> 只有 attacker 與 edge 能到的內網（internal-app、db、registry）
+#   lab-cloud  -> 雲端模擬（localstack）
+
+name: offensive-lab
+
+networks:
+  lab-edge:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  lab-internal:
+    driver: bridge
+    internal: true          # 無對外路由，模擬隔離內網
+
+volumes:
+  dvwa-db: {}
+  internal-db: {}
+
+services:
+  # ---------------------------------------------------------------
+  # 外網入口
+  # ---------------------------------------------------------------
+
+  # 自建脆弱應用
+  vuln-web:
+    build:
+      context: ./vuln-app
+    container_name: lab-vuln-web
+    environment:
+      SECRET_KEY: super-insecure-secret
+      DB_PATH: /data/vuln.db
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-password}
+    ports:
+      - "${LAB_BIND:-127.0.0.1}:${PORT_VULN_WEB:-8080}:5000"
+    networks:
+      - lab-edge
+      - lab-internal
+    volumes:
+      - ./vuln-app/uploads:/data/uploads
+    restart: unless-stopped
+
+  dvwa:
+    image: vulnerables/web-dvwa
+    container_name: lab-dvwa
+    ports:
+      - "${LAB_BIND:-127.0.0.1}:${PORT_DVWA:-8081}:80"
+    networks:
+      - lab-edge
+      - lab-internal
+    restart: unless-stopped
+
+  juice-shop:
+    image: bkimminich/juice-shop
+    container_name: lab-juice-shop
+    ports:
+      - "${LAB_BIND:-127.0.0.1}:${PORT_JUICE:-3000}:3000"
+    networks:
+      - lab-edge
+    restart: unless-stopped
+
+  webgoat:
+    image: webgoat/goatandwolf:latest
+    container_name: lab-webgoat
+    ports:
+      - "${LAB_BIND:-127.0.0.1}:${PORT_WEBGOAT:-8082}:8080"
+    networks:
+      - lab-edge
+    environment:
+      TZ: Asia/Taipei
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------
+  # 內網（internal，只有 edge 與 attacker 能到）
+  # ---------------------------------------------------------------
+
+  # 內網橫向移動起點：一個「企業內部」小應用 + 資料庫
+  internal-app:
+    build:
+      context: ./network/internal-app
+    container_name: lab-internal-app
+    environment:
+      DB_HOST: internal-db
+      DB_USER: app
+      DB_PASSWORD: ${DB_PASSWORD:-lab-pass}
+      DB_NAME: internal
+    ports:
+      - "${LAB_BIND:-127.0.0.1}:${PORT_INTERNAL:-9000}:9000"
+    networks:
+      - lab-edge
+      - lab-internal
+    depends_on:
+      internal-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  internal-db:
+    image: mariadb:10.11
+    container_name: lab-internal-db
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-lab-root}
+      MARIADB_DATABASE: internal
+      MARIADB_USER: app
+      MARIADB_PASSWORD: ${DB_PASSWORD:-lab-pass}
+    volumes:
+      - internal-db:/var/lib/mysql
+      - ./network/internal-app/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    networks:
+      - lab-internal
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uroot -p$$MARIADB_ROOT_PASSWORD || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # 私有 registry（供應鏈情境用，放內網）
+  registry:
+    image: registry:2
+    container_name: lab-registry
+    ports:
+      - "${LAB_BIND:-127.0.0.1}:${PORT_REGISTRY:-5000}:5000"
+    networks:
+      - lab-internal
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------
+  # 雲端模擬
+  # ---------------------------------------------------------------
+
+  localstack:
+    image: localstack/localstack:3
+    container_name: lab-localstack
+    ports:
+      - "${LAB_BIND:-127.0.0.1}:${PORT_LOCALSTACK:-4566}:4566"
+    environment:
+      SERVICES: s3,iam,lambda,sts,ec2,ssm,secretsmanager
+      DEBUG: "0"
+      AWS_DEFAULT_REGION: ap-northeast-1
+    networks:
+      - lab-edge
+      - lab-internal
+    volumes:
+      - ./cloud/localstack-init:/etc/localstack/init/ready.d:ro
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------
+  # 攻擊者容器（Kali-like 精簡版）
+  # ---------------------------------------------------------------
+
+  attacker:
+    build:
+      context: ./tools
+      dockerfile: attacker/Dockerfile
+    container_name: lab-attacker
+    hostname: attacker
+    networks:
+      - lab-edge
+      - lab-internal
+    tty: true
+    stdin_open: true
+    volumes:
+      - ./tools:/tools              # 腳本掛進去，改完不用 rebuild
+      - ./reports/output:/output    # 報告輸出
+    depends_on:
+      - vuln-web
+      - internal-app
+    command: sleep infinity
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------
+  # CI/CD 供應鏈情境（Gitea 當本地 git server + runner）
+  # ---------------------------------------------------------------
+
+  gitea:
+    image: gitea/gitea:1.22-rootless
+    container_name: lab-gitea
+    environment:
+      GITEA__server__ROOT_URL: http://127.0.0.1:${PORT_GITEA:-3001}/
+      GITEA__server__HTTP_PORT: "3000"
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__service__DISABLE_REGISTRATION: "false"
+    ports:
+      - "${LAB_BIND:-127.0.0.1}:${PORT_GITEA:-3001}:3000"
+    networks:
+      - lab-edge
+      - lab-internal
+    restart: unless-stopped
