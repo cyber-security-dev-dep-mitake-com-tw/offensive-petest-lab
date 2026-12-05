@@ -1,0 +1,29 @@
+# 輕量 Samba AD DC（可在此 lab 跑的 AD 相容網域控制站）
+#
+# 用法（repo 根目錄）：
+#   docker compose -f docker-compose.yml -f network/ad/docker-compose.ad.yml up -d
+#
+# 網域：LAB.LOCAL / Administrator : Passw0rd!
+# 注意：Samba AD 不是完整 Windows AD，但可練 LDAP / SMB / Kerberos 列舉。
+# 要完整 AD 攻擊鏈請用 GOAD（見 README.md）。
+
+services:
+  samba-ad:
+    image: nowsci/samba-domain
+    container_name: lab-samba-ad
+    hostname: dc1
+    environment:
+      DOMAIN: LAB.LOCAL
+      DOMAINPASS: "Passw0rd!"
+      NOCOMPLEXITY: "true"
+      INSECURELDAP: "true"
+      DNSFORWARDER: "8.8.8.8"
+      PRIVATEDNS: "true"
+    ports:
+      - "${LAB_BIND:-127.0.0.1}:389:389"
+      - "${LAB_BIND:-127.0.0.1}:636:636"
+      - "${LAB_BIND:-127.0.0.1}:445:445"
+    privileged: true
+    networks:
+      - lab-edge
+    restart: unless-stopped

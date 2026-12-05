@@ -19,8 +19,14 @@ docker compose -f docker-compose.yml -f targets/docker-compose.extra.yml up -d m
 
 | 靶機 | 位址 | 說明 |
 |------|------|------|
-| WordPress | http://127.0.0.1:8083 | 過舊外掛、弱密碼、可上傳主題拿 RCE |
+| WordPress | http://127.0.0.1:8083 | 自動安裝完成：`admin` / `password`，另有 `student` / `student123` |
 | Metasploitable2 | http://127.0.0.1:8020 | 經典滿漏洞靶機（FTP/SSH/Telnet/MySQL…） |
+
+WordPress 由 `wp-cli` 一次性容器自動安裝（帳號見上表）。若要重裝：
+
+```bash
+docker compose -f docker-compose.yml -f targets/docker-compose.extra.yml run --rm wp-cli
+```
 
 > Metasploitable 的其他服務沒有 publish，請從 attacker 容器用 `metasploitable` 這個 hostname 打：
 > `docker compose exec attacker nmap -sV metasploitable`

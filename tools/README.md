@@ -23,9 +23,12 @@ docker compose run --rm attacker bash
 | 類別 | 工具 |
 |------|------|
 | 掃描 | nmap, masscan, ffuf, gobuster, dirb, feroxbuster |
-| Web | sqlmap, nikto, wapiti, whatweb |
+| Web | sqlmap, nikto, wapiti, whatweb, wpscan |
 | 密碼 | hydra, john, hashcat |
-| 網路 | netcat, socat, smbclient, enum4linux, dnsutils |
+| 網路 | netcat, socat, smbclient, enum4linux, dnsutils, mariadb-client |
+| AD | impacket（`impacket-*`）, ldap-utils |
+| 框架 | metasploit-framework |
+| 雲端 | awscli |
 | 其他 | curl, jq, python3, rlwrap |
 
 需要更重的工具（Metasploit、impacket、wpscan）可取消 `attacker/Dockerfile` 裡的註解重新 build。

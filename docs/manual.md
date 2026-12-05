@@ -298,10 +298,10 @@ hydra -l msfadmin -P /usr/share/wordlists/*.txt ssh://metasploitable
 
 ### 9.2 WordPress
 
-`http://127.0.0.1:8083`
+`http://127.0.0.1:8083`（已自動安裝：`admin` / `password`、`student` / `student123`）
 
 ```bash
-wpscan --url http://127.0.0.1:8083 --enumerate vp,u      # 若已裝 wpscan
+wpscan --url http://127.0.0.1:8083 --enumerate vp,u
 curl -s http://127.0.0.1:8083/wp-json/wp/v2/users        # 列舉使用者
 ```
 
@@ -309,7 +309,20 @@ curl -s http://127.0.0.1:8083/wp-json/wp/v2/users        # 列舉使用者
 
 ### 9.3 Active Directory
 
-若要練 AD，建議另建 Windows Server + Windows 10 靶機（需授權 ISO），或匯入 GOAD（Game of Active Directory）。PowerShell 的 AD 指令見 [`tools/cheatsheets/powershell.md`](../tools/cheatsheets/powershell.md)。
+**GOAD**（完整 AD，需要 Windows VM）：見 [`network/ad/README.md`](../network/ad/README.md) 的完整安裝步驟。
+
+**Samba AD DC**（可在此 lab 直接跑）：
+
+```bash
+docker compose -f docker-compose.yml -f network/ad/docker-compose.ad.yml up -d
+# 網域 LAB.LOCAL，Administrator : Passw0rd!
+docker compose exec attacker ldapsearch -x -H ldap://samba-ad \
+  -D "Administrator@LAB.LOCAL" -w 'Passw0rd!' -b "dc=lab,dc=local" \
+  "(objectClass=user)" sAMAccountName
+docker compose exec attacker impacket-GetUserSPNs LAB.LOCAL/Administrator:'Passw0rd!' -dc-ip samba-ad
+```
+
+PowerShell 的 AD 指令見 [`tools/cheatsheets/powershell.md`](../tools/cheatsheets/powershell.md)。
 
 ---
 

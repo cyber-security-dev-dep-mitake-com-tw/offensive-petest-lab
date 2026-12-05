@@ -20,6 +20,8 @@ services:
       WORDPRESS_DB_NAME: wordpress
     ports:
       - "${LAB_BIND:-127.0.0.1}:${PORT_WORDPRESS:-8083}:80"
+    volumes:
+      - wp-html:/var/www/html
     networks:
       - lab-edge
     depends_on:
@@ -45,6 +47,48 @@ services:
     restart: unless-stopped
 
   # ---------------------------------------------------------------
+  # WordPress 自動安裝（一次性）：等檔案就緒後 wp core install
+  # 帳號：admin / password
+  # ---------------------------------------------------------------
+  wp-cli:
+    image: wordpress:cli
+    container_name: lab-wp-cli
+    depends_on:
+      wordpress:
+        condition: service_started
+      wp-db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: wp-db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD:-lab-pass}
+      WORDPRESS_DB_NAME: wordpress
+    volumes:
+      - wp-html:/var/www/html
+    networks:
+      - lab-edge
+    user: "33:33"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "[wp-cli] waiting for wordpress files + db..."
+        until [ -f /var/www/html/wp-config.php ] && [ -f /var/www/html/wp-load.php ]; do sleep 3; done
+        until wp core is-installed 2>/dev/null; do
+          wp core install \
+            --url="http://127.0.0.1:${PORT_WORDPRESS:-8083}" \
+            --title="Lab WordPress" \
+            --admin_user="admin" \
+            --admin_password="password" \
+            --admin_email="admin@lab.local" \
+            --skip-email 2>&1 || true
+          sleep 3
+        done
+        wp user create student student@lab.local --role=author --user_pass=student123 2>/dev/null || true
+        wp option update blogdescription "deliberately vulnerable lab" 2>/dev/null || true
+        echo "[wp-cli] done: admin/password, student/student123"
+    restart: "no"
+
+  # ---------------------------------------------------------------
   # Metasploitable2（經典練習靶機，服務很多）
   #   FTP 21 / SSH 22 / Telnet 23 / HTTP 80 / MySQL 3306 / ...
   # 只 publish HTTP；其他服務從 attacker 容器用 hostname 打。
@@ -58,3 +102,6 @@ services:
     networks:
       - lab-edge
     restart: unless-stopped
+
+volumes:
+  wp-html: {}

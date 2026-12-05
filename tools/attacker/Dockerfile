@@ -24,12 +24,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       curl wget jq git vim less procps \
       python3 python3-pip \
       dnsutils whois smbclient enum4linux \
-      mariadb-client \
+      mariadb-client ldap-utils awscli \
+      metasploit-framework impacket-scripts wpscan \
       iputils-ping net-tools \
  && rm -rf /var/lib/apt/lists/*
 
 # 選用（較重，需要的話自行取消註解）：
-#   RUN apt-get update && apt-get install -y metasploit-framework impacket-scripts wpscan \
+#   RUN apt-get update && apt-get install -y wpscan \
 #    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=labkit-build /build/target/release/labkit /usr/local/bin/labkit
